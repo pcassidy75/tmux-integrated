@@ -219,7 +219,6 @@ export class TmuxTerminal implements vscode.Pseudoterminal {
      * lagging behind our own emission. See windowTitle.ts.
      */
     private titleSync = new TabTitleSync();
-    private lastCharWasCR = false;
     private resizeTimer: ReturnType<typeof setTimeout> | null = null;
     private readonly log: (message: string) => void;
     /**
@@ -917,7 +916,6 @@ export class TmuxTerminal implements vscode.Pseudoterminal {
      *      assume DSR works and query freely; the workaround of switching
      *      TERM to tmux-256color avoids the queries but loses xterm-style
      *      capabilities, hence we filter here instead.
-     *   3. Ensure bare LF is preceded by CR (xterm.js requirement).
      */
     private normalizeTerminalOutput(data: string): string {
         // Strip \ek<text>\e\\ — screen/tmux hardstatus title sequence.
@@ -940,25 +938,7 @@ export class TmuxTerminal implements vscode.Pseudoterminal {
         // ST is either BEL (\x07) or ESC \ (\x1b\\).
         data = data.replace(/\x1b\]1[01];[^\x07\x1b]*(?:\x07|\x1b\\)/g, '');
 
-        // Ensure bare LF is preceded by CR (xterm.js requirement).
-        // Use a single regex pass
-        let result : string;
-        if(this.lastCharWasCR) {
-            // Previous chunk ended with \r - first \n in this chunk is already
-            // preceded by CR, so skip it in the replacement
-            const firstLF = data.indexOf('\n');
-            if(firstLF === 0) {
-                result = data.substring(1).replace(/(?<!\r)\n/g, '\r\n');
-                result = '\n' + result;
-            } else {
-                result = data.replace(/(?<!\r)\n/g, '\r\n');
-            }
-        } else {
-            result = data.replace(/(?<!\r)\n/g, '\r\n');
-        }
-        // Track whether this chunk ends with \r for the next call
-        this.lastCharWasCR = data.length > 0 && data[data.length - 1] === '\r';
-        return result;
+        return data;
     }
 
     private normalizeTabLabel(label: string): string {
@@ -1045,7 +1025,6 @@ export class TmuxTerminal implements vscode.Pseudoterminal {
             this.client.removePaneDecoder(this.paneId);
         }
 
-        this.lastCharWasCR = false;
         this.tabWindowIndex = undefined;
         this.titleSync = new TabTitleSync();
         this.titleSync.noteKnownTitle(this.getInitialTabName());
